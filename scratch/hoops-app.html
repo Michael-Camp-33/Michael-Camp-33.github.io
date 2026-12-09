@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free Throw Challenge</title>
+  <style>
+    /* Everything for this app lives in this one file: styles, HTML and script */
+    body { margin: 0; background: #14213d; color: #f4f1ea; font-family: "Trebuchet MS", Verdana, sans-serif; text-align: center; }
+    header { padding: 1rem; }
+    h1 { margin: 0; font-family: Impact, "Arial Black", sans-serif; color: #ff9f1c; letter-spacing: 2px; }
+    .nav a { color: #8ecae6; margin: 0 0.75rem; }
+    .hud { display: flex; justify-content: center; gap: 1.25rem; flex-wrap: wrap; margin: 0.75rem auto; }
+    .stat { background: #22345c; border-radius: 8px; padding: 0.4rem 1rem; min-width: 90px; }
+    .stat span { display: block; font-size: 1.6rem; font-weight: bold; color: #ffd166; }
+    .stat small { color: #c3cbd9; }
+    #wrap { max-width: 720px; margin: 0 auto; padding: 0 10px; }
+    canvas { width: 100%; height: auto; border: 4px solid #ff9f1c; border-radius: 10px; background: #1b2b4d; touch-action: manipulation; cursor: pointer; }
+    button { background: #ff9f1c; color: #14213d; border: none; font-size: 1.2rem; font-weight: bold; padding: 0.7rem 1.6rem; border-radius: 8px; margin: 0.75rem 0.4rem; cursor: pointer; }
+    button:hover { background: #ffd166; }
+    button:disabled { background: #6c7a96; cursor: not-allowed; }
+    .help { max-width: 640px; margin: 0.5rem auto 2rem; color: #dfe7ef; font-size: 0.95rem; padding: 0 1rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>FREE THROW CHALLENGE</h1>
+    <div class="nav"><a href="basketball.html">&larr; Back to my basketball page</a><a href="../index.html">Professional site</a></div>
+  </header>
+
+  <div class="hud" aria-live="polite">
+    <div class="stat"><span id="score">0</span><small>Score</small></div>
+    <div class="stat"><span id="shots">10</span><small>Shots left</small></div>
+    <div class="stat"><span id="streak">0</span><small>Streak</small></div>
+    <div class="stat"><span id="mult">x1</span><small>Multiplier</small></div>
+    <div class="stat"><span id="best">0</span><small>Best</small></div>
+  </div>
+
+  <div id="wrap">
+    <canvas id="court" width="700" height="420" aria-label="Free throw game board"></canvas>
+    <div>
+      <button id="startBtn">Start Round</button>
+      <button id="shootBtn" disabled>Shoot! (Space)</button>
+    </div>
+  </div>
+
+  <p class="help">
+    A marker slides across the power meter. Stop it in the <b>gold</b> center for a swish (3 points), in the <b>green</b> zone for a basket (2 points),
+    and avoid the red. Every make shrinks the zones and speeds up the marker, and every 3 makes in a row adds +0.5 to your multiplier.
+    A miss resets your streak. You get 10 shots per round.
+  </p>
+
+  <script>
+    var canvas = document.getElementById("court");
+    var ctx = canvas.getContext("2d");
+    var W = canvas.width, H = canvas.height;
+
+    var HOOP = { x: 520, y: 170, r: 34 };
+    var START = { x: 130, y: 330 };
+    var BALL_R = 18;
+
+    var game = {
+      state: "idle",           // idle, aiming, shooting, over
+      shotsLeft: 10, score: 0, streak: 0, best: 0,
+      pos: 0.5, dir: 1,        // meter marker position 0..1
+      anim: null, flash: null, ballAngle: 0
+    };
+
+    // load the best score (storage can fail in private windows, so wrap it)
+    try { game.best = parseInt(localStorage.getItem("hoopsBest") || "0", 10) || 0; } catch (e) { game.best = 0; }
+
+    function zones() {
+      return {
+        pw: Math.max(0.015, 0.035 - 0.003 * game.streak),   // perfect half-width
+        gw: Math.max(0.05, 0.14 - 0.012 * game.streak)      // good half-width
+      };
+    }
+    function speed() { return 0.9 + 0.12 * Math.min(game.streak, 8); }
+    function multiplier() { return 1 + Math.floor(game.streak / 3) * 0.5; }
+
+    function updateHud() {
+      document.getElementById("score").textContent = game.score;
+      document.getElementById("shots").textContent = game.shotsLeft;
+      document.getElementById("streak").textContent = game.streak;
+      document.getElementById("mult").textContent = "x" + multiplier();
+      document.getElementById("best").textContent = game.best;
+      document.getElementById("shootBtn").disabled = (game.state !== "aiming");
+      var sb = document.getElementById("startBtn");
+      sb.textContent = (game.state === "over") ? "Play Again" : (game.state === "idle" ? "Start Round" : "Restart");
+    }
+
+    function startRound() {
+      game.state = "aiming"; game.shotsLeft = 10; game.score = 0; game.streak = 0;
+      game.pos = 0.5; game.dir = 1; game.anim = null; game.flash = null;
+      updateHud();
+    }
+
+    function shoot() {
+      if (game.state !== "aiming") { return; }
+      var d = Math.abs(game.pos - 0.5);
+      var z = zones();
+      var outcome = "miss";
+      if (d <= z.pw) { outcome = "swish"; }
+      else if (d <= z.gw) { outcome = "make"; }
+      else if (d <= z.gw + 0.07) { outcome = "rim"; }
+      var side = (game.pos < 0.5) ? -1 : 1;       // -1 = short/left, +1 = long/right
+      var tx = HOOP.x;
+      if (outcome === "make") { tx = HOOP.x + side * 12; }
+      if (outcome === "rim") { tx = HOOP.x + side * (HOOP.r + 4); }
+      if (outcome === "miss") { tx = HOOP.x + side * 95; }
+      game.state = "shooting";
+      game.anim = { t0: performance.now(), outcome: outcome, side: side, tx: tx, scored: false };
+      updateHud();
+    }
+
+    function finishShot() {
+      var a = game.anim;
+      var pts = 0;
+      var label = "MISS";
+      if (a.outcome === "swish") { pts = 3; label = "SWISH!"; }
+      else if (a.outcome === "make") { pts = 2; label = "BUCKET!"; }
+      else if (a.outcome === "rim") { label = "RIM OUT"; }
+      if (pts > 0) {
+        var gained = Math.round(pts * multiplier());
+        game.score += gained;
+        game.streak += 1;
+        label += " +" + gained;
+      } else {
+        game.streak = 0;
+      }
+      if (game.score > game.best) {
+        game.best = game.score;
+        try { localStorage.setItem("hoopsBest", String(game.best)); } catch (e) { /* ignore */ }
+      }
+      game.flash = { text: label, t0: performance.now(), good: pts > 0 };
+      game.shotsLeft -= 1;
+      game.anim = null;
+      if (game.shotsLeft <= 0) { game.state = "over"; }
+      else { game.state = "pausing"; setTimeout(function () { if (game.state === "pausing") { game.state = "aiming"; updateHud(); } }, 600); }
+      updateHud();
+    }
+
+    // ---------- drawing ----------
+    function drawCourt() {
+      var g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#26365f"); g.addColorStop(1, "#1b2b4d");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#b5651d"; ctx.fillRect(0, 352, W, H - 352);       // floor
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 352); ctx.lineTo(W, 352); ctx.stroke();
+      // hoop support, backboard, rim
+      ctx.fillStyle = "#6c7a96"; ctx.fillRect(HOOP.x + HOOP.r + 18, HOOP.y - 70, 8, 282);
+      ctx.fillStyle = "#e9ecef"; ctx.fillRect(HOOP.x + HOOP.r + 8, HOOP.y - 70, 10, 110);
+      ctx.strokeStyle = "#e8590c"; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(HOOP.x - HOOP.r, HOOP.y); ctx.lineTo(HOOP.x + HOOP.r, HOOP.y); ctx.stroke();
+    }
+    function drawNet() {
+      ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1.5;
+      var left = HOOP.x - HOOP.r, right = HOOP.x + HOOP.r, i;
+      for (i = 0; i <= 6; i++) {
+        var tx = left + (right - left) * i / 6;
+        var bx = HOOP.x - 20 + 40 * i / 6;
+        ctx.beginPath(); ctx.moveTo(tx, HOOP.y); ctx.lineTo(bx, HOOP.y + 52); ctx.stroke();
+      }
+      for (i = 1; i <= 3; i++) {
+        var y = HOOP.y + i * 13, inset = i * 4.5;
+        ctx.beginPath(); ctx.moveTo(left + inset, y); ctx.lineTo(right - inset, y); ctx.stroke();
+      }
+    }
+    function drawBall(x, y, angle) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+      ctx.fillStyle = "#e8590c"; ctx.beginPath(); ctx.arc(0, 0, BALL_R, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#7a2e00"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, BALL_R, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -BALL_R); ctx.lineTo(0, BALL_R); ctx.moveTo(-BALL_R, 0); ctx.lineTo(BALL_R, 0); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-BALL_R * 1.1, 0, BALL_R * 0.95, -1.0, 1.0); ctx.stroke();
+      ctx.beginPath(); ctx.arc(BALL_R * 1.1, 0, BALL_R * 0.95, Math.PI - 1.0, Math.PI + 1.0); ctx.stroke();
+      ctx.restore();
+    }
+    function drawMeter() {
+      var x0 = 100, x1 = 600, y = 385, h = 20, w = x1 - x0, z = zones();
+      function band(c, half) { ctx.fillStyle = c; ctx.fillRect(x0 + w * (0.5 - half), y, w * half * 2, h); }
+      ctx.fillStyle = "#c1121f"; ctx.fillRect(x0, y, w, h);
+      band("#f4a261", z.gw + 0.07);
+      band("#2a9d8f", z.gw);
+      band("#ffd166", z.pw);
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.strokeRect(x0, y, w, h);
+      var mx = x0 + w * game.pos;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.moveTo(mx, y - 2); ctx.lineTo(mx - 8, y - 14); ctx.lineTo(mx + 8, y - 14); ctx.closePath(); ctx.fill();
+    }
+    function drawFlash(now) {
+      if (!game.flash) { return; }
+      var age = now - game.flash.t0;
+      if (age > 1100) { game.flash = null; return; }
+      ctx.globalAlpha = Math.max(0, 1 - age / 1100);
+      ctx.fillStyle = game.flash.good ? "#ffd166" : "#ff6b6b";
+      ctx.font = "bold 44px Impact, Arial Black, sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(game.flash.text, W / 2, 110 - age / 30);
+      ctx.globalAlpha = 1;
+    }
+    function drawOverlay() {
+      ctx.fillStyle = "rgba(10,16,32,0.72)"; ctx.fillRect(0, 0, W, 352);
+      ctx.fillStyle = "#ffd166"; ctx.textAlign = "center";
+      ctx.font = "bold 44px Impact, Arial Black, sans-serif";
+      if (game.state === "idle") {
+        ctx.fillText("Ready to shoot?", W / 2, 170);
+        ctx.font = "20px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle = "#ffffff";
+        ctx.fillText("Press Start Round, then tap, click or press Space to shoot", W / 2, 215);
+      } else {
+        ctx.fillText("Round over!", W / 2, 150);
+        ctx.font = "24px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle = "#ffffff";
+        ctx.fillText("Final score: " + game.score + "   Best: " + game.best, W / 2, 195);
+        ctx.fillText("Press Play Again to try to beat it", W / 2, 235);
+      }
+    }
+
+    // ---------- main loop ----------
+    var last = performance.now();
+    function frame(now) {
+      var dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (game.state === "aiming") {
+        game.pos += game.dir * speed() * dt;
+        if (game.pos >= 1) { game.pos = 1; game.dir = -1; }
+        if (game.pos <= 0) { game.pos = 0; game.dir = 1; }
+      }
+      drawCourt();
+
+      var bx = START.x, by = START.y;
+      if (game.state === "shooting" && game.anim) {
+        var a = game.anim, el = (now - a.t0) / 1000, FLIGHT = 1.0, DROP = 0.55;
+        game.ballAngle += dt * 9;
+        if (el < FLIGHT) {
+          var t = el / FLIGHT;
+          bx = START.x + (a.tx - START.x) * t;
+          by = START.y + (HOOP.y - START.y) * t - 4 * 130 * t * (1 - t);
+        } else {
+          var u = Math.min(1, (el - FLIGHT) / DROP);
+          if (a.outcome === "swish" || a.outcome === "make") {
+            bx = a.tx + (HOOP.x - a.tx) * u; by = HOOP.y + 130 * u * u;
+          } else if (a.outcome === "rim") {
+            bx = a.tx + a.side * 70 * u; by = HOOP.y - 45 * 4 * u * (1 - u) * 1.0 + 150 * u * u;
+          } else {
+            bx = a.tx + a.side * 60 * u; by = HOOP.y + 190 * u * u;
+          }
+          if (el >= FLIGHT + DROP) { finishShot(); }
+        }
+      } else if (game.state === "aiming" || game.state === "pausing") {
+        by = START.y + Math.sin(now / 250) * 3;     // ball bobs while aiming
+      }
+      // ball behind the net while it drops through; in front otherwise
+      if (game.state === "shooting" && game.anim && (game.anim.outcome === "swish" || game.anim.outcome === "make") && by > HOOP.y) {
+        drawBall(bx, by, game.ballAngle); drawNet();
+      } else {
+        drawNet(); drawBall(bx, by, game.ballAngle);
+      }
+      drawMeter();
+      drawFlash(now);
+      if (game.state === "idle" || game.state === "over") { drawOverlay(); }
+      requestAnimationFrame(frame);
+    }
+
+    // ---------- controls ----------
+    document.getElementById("startBtn").addEventListener("click", startRound);
+    document.getElementById("shootBtn").addEventListener("click", shoot);
+    canvas.addEventListener("pointerdown", shoot);
+    document.addEventListener("keydown", function (e) {
+      if (e.code === "Space") { e.preventDefault(); if (game.state === "aiming") { shoot(); } }
+    });
+
+    updateHud();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

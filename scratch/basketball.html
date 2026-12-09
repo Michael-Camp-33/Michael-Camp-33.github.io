@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hoops: A Basketball Fan Page</title>
+  <link rel="stylesheet" href="scratch.css">
+</head>
+<body>
+  <div class="topbar" id="top">
+    <a href="../index.html">&larr; Back to my professional site</a>
+    <a href="../resume.html">R&eacute;sum&eacute;</a>
+    <a href="#video">Jump to the video</a>
+    <a href="#stats">Jump to the graph</a>
+    <a href="hoops-app.html">Play the game</a>
+  </div>
+
+  <div class="hero">
+    <h1>HOOPS</h1>
+    <p>Why I love basketball, and how to start playing it.</p>
+    <img src="images/court.svg" alt="Top-down illustration of a basketball court with orange hoops at each end">
+  </div>
+
+  <div class="content">
+    <div class="panel">
+      <h2>Why Basketball?</h2>
+      <p>Basketball is fast, fun and best with friends. You can play a full game or just shoot around for ten minutes,
+         and you always leave feeling like you accomplished something.</p>
+      <p>Below you will find the basics, a tutorial video, a graph of real NBA data, and a small game I built with AI help.</p>
+    </div>
+
+    <div class="panel" id="basics">
+      <h2>The Basics</h2>
+      <h3>Steps to a good jump shot</h3>
+      <ol>
+        <li>Get set
+          <ul>
+            <li>Feet shoulder-width apart</li>
+            <li>Knees slightly bent</li>
+            <li>Shooting foot a little ahead</li>
+          </ul>
+        </li>
+        <li>Hold the ball
+          <ul>
+            <li>Shooting hand under the ball, fingers spread</li>
+            <li>Guide hand on the side</li>
+            <li>Elbow tucked under the ball</li>
+          </ul>
+        </li>
+        <li>Shoot
+          <ul>
+            <li>Push up with your legs</li>
+            <li>Extend your arm toward the hoop</li>
+            <li>Snap your wrist and follow through</li>
+          </ul>
+        </li>
+      </ol>
+
+      <h3>Positions on the court</h3>
+      <ul>
+        <li>Guards
+          <ol>
+            <li>Point guard</li>
+            <li>Shooting guard</li>
+          </ol>
+        </li>
+        <li>Forwards
+          <ol>
+            <li>Small forward</li>
+            <li>Power forward</li>
+          </ol>
+        </li>
+        <li>Center</li>
+      </ul>
+    </div>
+
+    <div class="panel" id="video">
+      <h2>Learn the Shot</h2>
+      <p>This tutorial walks through proper shooting form.</p>
+      <div class="video-wrap">
+        <iframe src="https://www.youtube.com/embed/UcnB9e5O5NY" title="Basketball shooting form tutorial"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+      </div>
+      <p><a href="#top">Back to top &uarr;</a></p>
+    </div>
+
+    <div class="panel viz-wrap" id="stats">
+      <h2>NBA Season Stats</h2>
+      <p>This interactive Tableau graph lets you explore NBA season data. Click and hover to explore.</p>
+      <iframe src="https://public.tableau.com/views/_twbx_17782154814180/Dashboard1?:showVizHome=no&amp;:embed=true"
+              title="Interactive Tableau dashboard of NBA season statistics"></iframe>
+      <p>Dashboard source: <a href="https://ginger-osinuga.github.io/NBA-Performance-Dashboard-Tableau/" target="_blank" rel="noopener">NBA Season Analysis Dashboard (2016-17)</a>, shared publicly on Tableau Public.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Try It Yourself</h2>
+      <p>I built a free-throw game with help from AI. Time your shot and see how many you can sink.</p>
+      <a class="btn-link" href="hoops-app.html">Play Free Throw Challenge</a>
+    </div>
+  </div>
+
+  <footer>
+    <p>Made from scratch with HTML and CSS by Michael Camp &middot; <a href="../index.html">Back to professional site</a></p>
+  </footer>
+</body>
+</html>
